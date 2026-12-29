@@ -27,6 +27,7 @@ struct TaskSection: View {
                                 canStart: store.isSelectedDateToday && store.activeStopwatch == nil,
                                 isToday: store.isSelectedDateToday,
                                 onStart: { store.startStopwatch(for: task) },
+                                onUncomplete: { store.uncompleteTask(task) },
                                 onEdit: { onEdit(task) },
                                 onDelete: { store.deleteTask(task) }
                             )
@@ -96,6 +97,7 @@ private struct TaskRow: View {
     let canStart: Bool
     let isToday: Bool
     var onStart: () -> Void
+    var onUncomplete: () -> Void
     var onEdit: () -> Void
     var onDelete: () -> Void
 
@@ -119,9 +121,19 @@ private struct TaskRow: View {
             Spacer()
 
             if isCompleted {
-                Label("완료", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(task.color)
+                HStack(spacing: 8) {
+                    Label("완료", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(task.color)
+                    if isToday {
+                        Button("취소", action: onUncomplete)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(.primary)
+                    }
+                }
             } else if isRunning {
                 Text("진행 중")
                     .font(.subheadline.weight(.semibold))
@@ -143,6 +155,9 @@ private struct TaskRow: View {
         .padding(14)
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
+            if isCompleted && isToday {
+                Button("완료 취소", action: onUncomplete)
+            }
             Button("수정", action: onEdit)
             Button("삭제", role: .destructive, action: onDelete)
         }

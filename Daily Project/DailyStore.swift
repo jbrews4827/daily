@@ -133,6 +133,13 @@ final class DailyStore {
         save()
     }
 
+    func uncompleteTask(_ task: DailyTask) {
+        guard isSelectedDateToday else { return }
+        let todayKey = DayKey.make(from: Date())
+        completions.removeAll { $0.taskID == task.id && $0.dayKey == todayKey }
+        save()
+    }
+
     func selectDate(_ date: Date) {
         selectedDate = date
         visibleMonth = date
