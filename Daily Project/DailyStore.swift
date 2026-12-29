@@ -80,6 +80,19 @@ final class DailyStore {
         save()
     }
 
+    func moveTask(_ task: DailyTask, by offset: Int) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        let newIndex = index + offset
+        guard tasks.indices.contains(newIndex) else { return }
+        tasks.swapAt(index, newIndex)
+        save()
+    }
+
+    func moveTasks(from source: IndexSet, to destination: Int) {
+        tasks.move(fromOffsets: source, toOffset: destination)
+        save()
+    }
+
     func deleteTask(_ task: DailyTask) {
         tasks.removeAll { $0.id == task.id }
         completions.removeAll { $0.taskID == task.id }

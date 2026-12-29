@@ -5,6 +5,9 @@ struct TaskSection: View {
     var onAdd: () -> Void
     var onEdit: (DailyTask) -> Void
 
+    @State private var taskToDelete: DailyTask?
+    @State private var taskToUncomplete: DailyTask?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
@@ -16,27 +19,63 @@ struct TaskSection: View {
             if store.tasks.isEmpty {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(store.tasks) { task in
-                            TaskRow(
-                                task: task,
-                                recordedSeconds: store.completion(for: task, on: store.selectedDate)?.durationSeconds,
-                                isCompleted: store.isCompleted(task, on: store.selectedDate),
-                                isRunning: store.activeStopwatch?.taskID == task.id,
-                                canStart: store.isSelectedDateToday && store.activeStopwatch == nil,
-                                isToday: store.isSelectedDateToday,
-                                onStart: { store.startStopwatch(for: task) },
-                                onUncomplete: { store.uncompleteTask(task) },
-                                onEdit: { onEdit(task) },
-                                onDelete: { store.deleteTask(task) }
-                            )
-                        }
+                List {
+                    ForEach(store.tasks) { task in
+                        TaskRow(
+                            task: task,
+                            recordedSeconds: store.completion(for: task, on: store.selectedDate)?.durationSeconds,
+                            isCompleted: store.isCompleted(task, on: store.selectedDate),
+                            isRunning: store.activeStopwatch?.taskID == task.id,
+                            canStart: store.isSelectedDateToday && store.activeStopwatch == nil,
+                            isToday: store.isSelectedDateToday,
+                            canMoveUp: store.tasks.first?.id != task.id,
+                            canMoveDown: store.tasks.last?.id != task.id,
+                            onStart: { store.startStopwatch(for: task) },
+                            onUncomplete: { taskToUncomplete = task },
+                            onMoveUp: { store.moveTask(task, by: -1) },
+                            onMoveDown: { store.moveTask(task, by: 1) },
+                            onEdit: { onEdit(task) },
+                            onDelete: { taskToDelete = task }
+                        )
+                        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
-                    .padding(.bottom, 12)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
+        .alert("할 일을 삭제할까요?", isPresented: deleteAlertPresented, presenting: taskToDelete) { task in
+            Button("삭제", role: .destructive) {
+                store.deleteTask(task)
+            }
+            Button("닫기", role: .cancel) {}
+        } message: { task in
+            Text("'\(task.title)'와 모든 완료 기록이 삭제됩니다.")
+        }
+        .alert("완료를 취소할까요?", isPresented: uncompleteAlertPresented, presenting: taskToUncomplete) { task in
+            Button("완료 취소", role: .destructive) {
+                store.uncompleteTask(task)
+            }
+            Button("닫기", role: .cancel) {}
+        } message: { task in
+            Text("오늘 '\(task.title)' 완료 기록이 취소됩니다.")
+        }
+    }
+
+    private var deleteAlertPresented: Binding<Bool> {
+        Binding(
+            get: { taskToDelete != nil },
+            set: { if !$0 { taskToDelete = nil } }
+        )
+    }
+
+    private var uncompleteAlertPresented: Binding<Bool> {
+        Binding(
+            get: { taskToUncomplete != nil },
+            set: { if !$0 { taskToUncomplete = nil } }
+        )
     }
 
     private var header: some View {
@@ -96,8 +135,12 @@ private struct TaskRow: View {
     let isRunning: Bool
     let canStart: Bool
     let isToday: Bool
+    let canMoveUp: Bool
+    let canMoveDown: Bool
     var onStart: () -> Void
     var onUncomplete: () -> Void
+    var onMoveUp: () -> Void
+    var onMoveDown: () -> Void
     var onEdit: () -> Void
     var onDelete: () -> Void
 
@@ -155,6 +198,12 @@ private struct TaskRow: View {
         .padding(14)
         .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contextMenu {
+            if canMoveUp {
+                Button("위로 이동", action: onMoveUp)
+            }
+            if canMoveDown {
+                Button("아래로 이동", action: onMoveDown)
+            }
             if isCompleted && isToday {
                 Button("완료 취소", action: onUncomplete)
             }
