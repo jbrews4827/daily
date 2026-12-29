@@ -1,0 +1,203 @@
+import SwiftUI
+
+struct TaskSection: View {
+    @Bindable var store: DailyStore
+    var onAdd: () -> Void
+    var onEdit: (DailyTask) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+
+            if let stopwatch = store.activeStopwatch, let task = store.tasks.first(where: { $0.id == stopwatch.taskID }) {
+                ActiveStopwatchCard(store: store, task: task, stopwatch: stopwatch)
+            }
+
+            if store.tasks.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(store.tasks) { task in
+                            TaskRow(
+                                task: task,
+                                recordedSeconds: store.completion(for: task, on: store.selectedDate)?.durationSeconds,
+                                isCompleted: store.isCompleted(task, on: store.selectedDate),
+                                isRunning: store.activeStopwatch?.taskID == task.id,
+                                canStart: store.isSelectedDateToday && store.activeStopwatch == nil,
+                                isToday: store.isSelectedDateToday,
+                                onStart: { store.startStopwatch(for: task) },
+                                onEdit: { onEdit(task) },
+                                onDelete: { store.deleteTask(task) }
+                            )
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(dayTitle)
+                    .font(.title3.weight(.semibold))
+                Text(progressText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(action: onAdd) {
+                Label("할 일 추가", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.accentColor, in: Capsule())
+                    .foregroundStyle(.white)
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "checklist")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("매일 할 일을 추가해 보세요")
+                .font(.headline)
+            Text("시작하면 스탑워치가 돌아가고, 완료를 누르면 기록됩니다.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 32)
+    }
+
+    private var dayTitle: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.dateFormat = "M월 d일 EEEE"
+        return formatter.string(from: store.selectedDate)
+    }
+
+    private var progressText: String {
+        let done = store.completedTaskIDs(on: store.selectedDate).count
+        return "\(done)/\(store.tasks.count) 완료"
+    }
+}
+
+private struct TaskRow: View {
+    let task: DailyTask
+    let recordedSeconds: Int?
+    let isCompleted: Bool
+    let isRunning: Bool
+    let canStart: Bool
+    let isToday: Bool
+    var onStart: () -> Void
+    var onEdit: () -> Void
+    var onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(task.color)
+                .frame(width: 12, height: 12)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(task.title)
+                    .font(.body.weight(.semibold))
+                    .strikethrough(isCompleted)
+                if let recordedSeconds {
+                    Text(recordedSeconds.stopwatchText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            if isCompleted {
+                Label("완료", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(task.color)
+            } else if isRunning {
+                Text("진행 중")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(task.color)
+            } else if isToday {
+                Button("시작", action: onStart)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(canStart ? task.color : Color.secondary.opacity(0.25), in: Capsule())
+                    .foregroundStyle(.white)
+                    .disabled(!canStart)
+            } else {
+                Text("미완료")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contextMenu {
+            Button("수정", action: onEdit)
+            Button("삭제", role: .destructive, action: onDelete)
+        }
+    }
+}
+
+private struct ActiveStopwatchCard: View {
+    @Bindable var store: DailyStore
+    let task: DailyTask
+    let stopwatch: ActiveStopwatch
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let elapsed = stopwatch.elapsedSeconds(at: context.date)
+            VStack(spacing: 12) {
+                HStack {
+                    Circle()
+                        .fill(task.color)
+                        .frame(width: 10, height: 10)
+                    Text(task.title)
+                        .font(.headline)
+                    Spacer()
+                    Text(stopwatch.isPaused ? "일시정지" : "진행 중")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(task.color)
+                }
+
+                Text(elapsed.stopwatchText)
+                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+
+                HStack(spacing: 10) {
+                    Button(stopwatch.isPaused ? "계속" : "일시정지") {
+                        if stopwatch.isPaused {
+                            store.resumeStopwatch()
+                        } else {
+                            store.pauseStopwatch()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("완료") {
+                        store.finishStopwatch()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(task.color)
+
+                    Button("취소", role: .destructive) {
+                        store.cancelStopwatch()
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(16)
+            .background(task.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+}
