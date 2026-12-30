@@ -5,6 +5,7 @@ struct ContentView: View {
     @State private var store = DailyStore()
     @State private var isAddingTask = false
     @State private var editingTask: DailyTask?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -44,6 +45,9 @@ struct ContentView: View {
                     updated.colorHex = color
                     store.updateTask(updated)
                 }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                store.updateIdleTimer(keepScreenOn: phase == .active ? nil : false)
             }
         }
     }

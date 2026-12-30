@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @Observable
 final class DailyStore {
@@ -19,6 +22,7 @@ final class DailyStore {
     init() {
         load()
         startCloudSync()
+        updateIdleTimer()
     }
 
     deinit {
@@ -178,6 +182,7 @@ final class DailyStore {
         completions = snapshot.completions
         activeStopwatch = snapshot.activeStopwatch
         lastUpdatedAt = snapshot.updatedAt
+        updateIdleTimer()
     }
 
     private func load() {
@@ -216,6 +221,14 @@ final class DailyStore {
         cloudStore.set(data, forKey: storageKey)
         cloudStore.synchronize()
         refreshCloudStatus()
+        updateIdleTimer()
+    }
+
+    func updateIdleTimer(keepScreenOn: Bool? = nil) {
+        #if os(iOS)
+        let isRunning = activeStopwatch.map { !$0.isPaused } ?? false
+        UIApplication.shared.isIdleTimerDisabled = keepScreenOn ?? isRunning
+        #endif
     }
 
     private func refreshCloudStatus() {
